@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BugGuard AI — YOLOv11 Crop Pest Detection</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="leaf leaf-1">◖</div>
+<div class="leaf leaf-2">◗</div>
+<div class="bg-orb orb-1"></div>
+<div class="bg-orb orb-2"></div>
+
+<header class="header">
+    <div class="header-inner">
+        <div class="logo">
+            <div class="logo-icon">🐞</div>
+            <span class="logo-text">Agro-Vision lite
+            </span>
+        </div>
+        <div class="header-right">
+            <div class="header-badge"><span class="pulse-dot"></span>YOLOv11 Active</div>
+            <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">☀</button>
+        </div>
+    </div>
+</header>
+
+<section class="hero">
+    <div class="hero-tag">Precision Agriculture · Deep Learning</div>
+    <h1 class="hero-title">Detect Crop <em>Pests</em><br>with YOLOv11</h1>
+    <p class="hero-sub">Upload leaf images, analyze videos, or use your webcam to identify Aphids, Fly, Mites, and Thrips with bounding-box visualization.</p>
+    <div class="hero-stats">
+        <div class="stat"><span class="stat-num">4</span><span class="stat-label">Pest Classes</span></div>
+        <div class="stat-divider"></div>
+        <div class="stat"><span class="stat-num">640</span><span class="stat-label">Image Size</span></div>
+        <div class="stat-divider"></div>
+        <div class="stat"><span class="stat-num" id="scanCountStat">0</span><span class="stat-label">Scans</span></div>
+        <div class="stat-divider"></div>
+        <div class="stat"><span class="stat-num" id="bugCountStat">0</span><span class="stat-label">Bugs Found</span></div>
+    </div>
+</section>
+
+<main class="main">
+    <div class="class-strip">
+        <div class="class-card aphids"><span></span><b>Aphids_Bugs</b><small>834 images</small></div>
+        <div class="class-card fly"><span></span><b>Fly_Bugs</b><small>376 images</small></div>
+        <div class="class-card mites"><span></span><b>Mites-Bugs</b><small>31 images</small></div>
+        <div class="class-card thrips"><span></span><b>Thrips-Bugs</b><small>516 images</small></div>
+    </div>
+
+    <div class="params-bar">
+        <div class="param-group">
+            <label class="param-label">Crop Type</label>
+            <select class="param-select" id="cropType">
+                <option>Fruit Plant</option><option>Vegetable Crop</option><option>Leaf Sample</option><option>Greenhouse Crop</option><option>Field Crop</option>
+            </select>
+        </div>
+        <div class="param-group">
+            <label class="param-label">Confidence Threshold</label>
+            <div class="slider-wrap">
+                <input type="range" id="thresholdSlider" min="10" max="90" value="25" step="1" oninput="updateThreshold(this.value)">
+                <span class="slider-val" id="thresholdVal">25%</span>
+            </div>
+        </div>
+        <div class="param-group">
+            <label class="param-label">Analysis Mode</label>
+            <select class="param-select" id="analysisMode">
+                <option value="standard">Standard</option>
+                <option value="strict">Strict</option>
+                <option value="field">Field Mode</option>
+            </select>
+        </div>
+        <div class="param-group">
+            <label class="param-label">Output</label>
+            <select class="param-select" id="outputMode">
+                <option>Annotated Image</option><option>Detection Summary</option><option>Both</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('image', this)">🖼 Image</button>
+        <button class="tab" onclick="switchTab('batch', this)">🗂 Batch</button>
+        <button class="tab" onclick="switchTab('video', this)">🎥 Video</button>
+        <button class="tab" onclick="switchTab('webcam', this)">📷 Webcam</button>
+        <button class="tab" onclick="switchTab('history', this)">🕘 History</button>
+    </div>
+
+    <div class="panels">
+        <div class="panel active" id="panel-image">
+            <div class="panel-layout">
+                <div class="panel-left">
+                    <div class="upload-zone" id="imageDropZone" onclick="document.getElementById('imageInput').click()" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropImage(event)">
+                        <div class="upload-icon" id="imgUpIcon">🌿</div>
+                        <p class="upload-title" id="imgUpTitle">Drop crop image here</p>
+                        <p class="upload-sub" id="imgUpSub">JPG, PNG, WebP · leaf close-up recommended</p>
+                        <div class="upload-preview" id="imagePreview" style="display:none;"><img id="previewImg" src="" alt="Preview"></div>
+                    </div>
+                    <input type="file" id="imageInput" accept="image/*" style="display:none;" onchange="previewImage(this)">
+                </div>
+                <div class="panel-right">
+                    <div class="analysis-params">
+                        <h3 class="params-title">Detection Settings</h3>
+                        <div class="param-row"><span class="pr-label">Model</span><span class="pr-val">YOLOv11</span></div>
+                        <div class="param-row"><span class="pr-label">Input Size</span><span class="pr-val">640×640</span></div>
+                        <div class="param-row"><span class="pr-label">Threshold</span><span class="pr-val" id="displayThreshold">25%</span></div>
+                        <div class="param-row"><span class="pr-label">Classes</span><span class="pr-val">4 pests</span></div>
+                        <div class="params-note">Use clear leaf images. Higher threshold reduces false detections.</div>
+                    </div>
+                    <button class="btn-primary" onclick="predictImage()">🔍 Analyze Image</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel" id="panel-batch">
+            <div class="upload-zone tall" onclick="document.getElementById('batchInput').click()" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropBatch(event)">
+                <div class="upload-icon batch-icon">🗂</div>
+                <p class="upload-title">Batch Pest Screening</p>
+                <p class="upload-sub">Select multiple crop images — analyzed one by one</p>
+            </div>
+            <input type="file" id="batchInput" accept="image/*" multiple style="display:none;" onchange="loadBatch(this)">
+            <div class="batch-queue" id="batchQueue" style="display:none;"></div>
+            <button class="btn-primary" onclick="runBatch()">✅ Analyze All Images</button>
+        </div>
+
+        <div class="panel" id="panel-video">
+            <div class="upload-zone" onclick="document.getElementById('videoInput').click()">
+                <div class="upload-icon video-icon">🎥</div>
+                <p class="upload-title">Upload Field Video</p>
+                <p class="upload-sub">MP4, AVI, MOV — sampled frames are analyzed</p>
+                <div class="video-name-display" id="videoNameDisplay" style="display:none;"></div>
+            </div>
+            <input type="file" id="videoInput" accept="video/*" style="display:none;" onchange="showVideoName(this)">
+            <div class="video-settings">
+                <div class="vsetting"><label class="param-label">Frame Sample Rate</label><select class="param-select sm" id="frameRate"><option value="5">Every 5th frame</option><option value="10" selected>Every 10th frame</option><option value="15">Every 15th frame</option><option value="30">Every 30th frame</option></select></div>
+            </div>
+            <button class="btn-primary" onclick="predictVideo()">🎬 Analyze Video</button>
+        </div>
+
+        <div class="panel" id="panel-webcam">
+            <div class="webcam-status" id="webcamStatus"><div class="webcam-status-icon">📷</div><p class="wcs-title">Camera not started</p><p class="wcs-sub">Start webcam for live leaf capture</p></div>
+            <div class="webcam-container" id="webcamContainer" style="display:none;">
+                <video id="webcam" autoplay playsinline muted></video>
+                <div class="webcam-overlay"><div class="scan-corner tl"></div><div class="scan-corner tr"></div><div class="scan-corner bl"></div><div class="scan-corner br"></div><div class="scan-line"></div></div>
+                <div class="webcam-info-bar"><span>YOLOv11</span><span class="wib-sep">·</span><span class="live-dot-wrap"><span class="live-dot"></span> LIVE</span></div>
+            </div>
+            <canvas id="canvas" style="display:none;"></canvas>
+            <div class="webcam-actions"><button class="btn-secondary" id="btnCamToggle" onclick="toggleWebcam()">📷 Start Camera</button><button class="btn-primary" onclick="captureWebcam()" id="btnCapture" disabled>🎯 Capture & Detect</button></div>
+            <div class="cam-error" id="camError" style="display:none;"></div>
+        </div>
+
+        <div class="panel" id="panel-history">
+            <div class="history-header"><h3 class="history-title">Detection History</h3><button class="btn-ghost" onclick="clearHistory()">Clear All</button></div>
+            <div class="history-list" id="historyList"><div class="history-empty">🕘<p>No scans yet. Start analyzing crop images.</p></div></div>
+        </div>
+    </div>
+
+    <div class="result-section" id="resultSection" style="display:none;">
+        <div class="result-card" id="resultCard">
+            <div class="low-conf-warn" id="lowConfWarn" style="display:none;">⚠ Low confidence result — please verify with a clearer image</div>
+            <div class="result-header">
+                <div class="result-verdict"><div class="verdict-icon" id="verdictIcon">🐞</div><div><div class="verdict-meta" id="verdictMeta"></div><span id="verdictText"></span></div></div>
+                <div class="result-confidence"><span class="conf-label">Top Confidence</span><span class="confidence-value" id="confidenceValue"></span></div>
+            </div>
+            <div class="result-grid">
+                <div class="annotated-wrap" id="annotatedWrap" style="display:none;"><img id="annotatedImage" src="" alt="Annotated Result"></div>
+                <div class="detection-panel">
+                    <h3>Detected Pest Summary</h3>
+                    <div id="detectionList"></div>
+                    <div class="count-grid" id="countGrid"></div>
+                </div>
+            </div>
+            <div class="result-footer"><div class="frames-info" id="framesInfo" style="display:none;"><span id="framesText"></span></div><div class="result-actions"><button class="btn-ghost sm" onclick="exportResult()">Export</button><button class="btn-ghost sm" onclick="copyResult(event)">Copy</button></div></div>
+        </div>
+    </div>
+
+    <div class="error-toast" id="errorToast" style="display:none;">⚠ <span id="errorMsg"></span></div>
+    <div class="loading-overlay" id="loadingOverlay" style="display:none;"><div class="loading-spinner"><div class="spinner-ring"></div><div class="loading-text" id="loadingText">Analyzing...</div></div></div>
+</main>
+
+<footer class="footer"><p>BugGuard AI © <span id="year"></span> · YOLOv11 crop pest detection</p></footer>
+
+<script>
+document.getElementById('year').textContent = new Date().getFullYear();
+let isDark = true, sessionScans = 0, bugCount = 0, lastResultData = null, history = [], batchFiles = [], webcamStream = null;
+function toggleTheme(){ isDark=!isDark; document.body.classList.toggle('light-mode', !isDark); }
+function updateThreshold(v){ document.getElementById('thresholdVal').textContent=v+'%'; document.getElementById('displayThreshold').textContent=v+'%'; }
+function confValue(){ return parseInt(document.getElementById('thresholdSlider').value)/100; }
+function updateStats(){ document.getElementById('scanCountStat').textContent=sessionScans; document.getElementById('bugCountStat').textContent=bugCount; }
+function switchTab(name, el){ document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active')); el.classList.add('active'); document.getElementById('panel-'+name).classList.add('active'); hideResult(); hideError(); if(name!=='webcam') stopWebcam(); }
+function dragOver(e){ e.preventDefault(); e.currentTarget.classList.add('dragover'); } function dragLeave(e){ e.currentTarget.classList.remove('dragover'); }
+function dropImage(e){ e.preventDefault(); e.currentTarget.classList.remove('dragover'); const f=e.dataTransfer.files[0]; if(f&&f.type.startsWith('image/')) setImageFile(f); }
+function previewImage(input){ if(input.files[0]) setImageFile(input.files[0]); }
+function setImageFile(file){ const dt=new DataTransfer(); dt.items.add(file); document.getElementById('imageInput').files=dt.files; const r=new FileReader(); r.onload=e=>{ previewImg.src=e.target.result; imagePreview.style.display='block'; imgUpIcon.style.display='none'; imgUpTitle.textContent=file.name; imgUpSub.textContent=(file.size/1024).toFixed(0)+' KB · click to change'; }; r.readAsDataURL(file); }
+function dropBatch(e){ e.preventDefault(); e.currentTarget.classList.remove('dragover'); loadBatchFiles(e.dataTransfer.files); }
+function loadBatch(input){ loadBatchFiles(input.files); }
+function loadBatchFiles(files){ batchFiles=Array.from(files).filter(f=>f.type.startsWith('image/')); if(!batchFiles.length) return; batchQueue.style.display='grid'; batchQueue.innerHTML=''; batchFiles.forEach((f,i)=>{ const div=document.createElement('div'); div.className='batch-item'; div.innerHTML='<div class="bthumb">Loading...</div><span class="bitem-name">'+f.name+'</span><span class="bitem-status" id="bstatus-'+i+'">Pending</span>'; const r=new FileReader(); r.onload=ev=> div.querySelector('.bthumb').innerHTML='<img src="'+ev.target.result+'">'; r.readAsDataURL(f); batchQueue.appendChild(div); }); }
+function showVideoName(input){ if(input.files[0]){ videoNameDisplay.textContent='▶ '+input.files[0].name; videoNameDisplay.style.display='inline-block'; } }
+function showLoading(txt){ loadingText.textContent=txt||'Analyzing...'; loadingOverlay.style.display='flex'; hideResult(); hideError(); } function hideLoading(){ loadingOverlay.style.display='none'; } function showError(msg){ errorMsg.textContent=msg; errorToast.style.display='flex'; } function hideError(){ errorToast.style.display='none'; } function hideResult(){ resultSection.style.display='none'; }
+async function predictImage(){ const file=imageInput.files[0]; if(!file){showError('Please select an image first.'); return;} const fd=new FormData(); fd.append('image',file); fd.append('conf',confValue()); showLoading('YOLOv11 analyzing pest regions...'); try{ const r=await fetch('/predict-image',{method:'POST',body:fd}); const d=await r.json(); showResult(d); addToHistory(d,file.name); }catch{ hideLoading(); showError('Connection failed. Is Flask running?'); } }
+async function runBatch(){ if(!batchFiles.length){showError('No images selected.');return;} showLoading('Processing batch images...'); let total=0; for(let i=0;i<batchFiles.length;i++){ const st=document.getElementById('bstatus-'+i); if(st) st.textContent='Analyzing...'; const fd=new FormData(); fd.append('image',batchFiles[i]); fd.append('conf',confValue()); try{ const r=await fetch('/predict-image',{method:'POST',body:fd}); const d=await r.json(); total += d.total_detections||0; if(st){st.textContent=(d.total_detections||0)+' bugs'; st.className='bitem-status bs-real';} addToHistory(d,batchFiles[i].name); }catch{ if(st) st.textContent='Failed'; } } hideLoading(); showResult({prediction:'Batch Complete',confidence:0,total_detections:total,detections:[],class_counts:{},average_confidence:0,batch_summary:batchFiles.length+' images analyzed · '+total+' bugs found'}); }
+async function predictVideo(){ const file=videoInput.files[0]; if(!file){showError('Please select a video first.'); return;} const fd=new FormData(); fd.append('video',file); fd.append('conf',confValue()); fd.append('sample_rate',frameRate.value); showLoading('Analyzing video frames...'); try{ const r=await fetch('/predict-video',{method:'POST',body:fd}); const d=await r.json(); showResult(d); addToHistory(d,file.name); }catch{ hideLoading(); showError('Connection failed. Is Flask running?'); } }
+async function toggleWebcam(){ if(webcamStream){stopWebcam();return;} const btn=btnCamToggle; btn.textContent='Starting...'; btn.disabled=true; try{ let stream; try{stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:'environment'}});}catch{stream=await navigator.mediaDevices.getUserMedia({video:true});} webcamStream=stream; webcam.srcObject=stream; await webcam.play(); webcamStatus.style.display='none'; webcamContainer.style.display='block'; btnCapture.disabled=false; btn.textContent='✕ Stop Camera'; btn.disabled=false; }catch(err){ btn.textContent='📷 Start Camera'; btn.disabled=false; camError.textContent='Camera error: '+(err.message||err.name); camError.style.display='flex'; } }
+function stopWebcam(){ if(webcamStream){webcamStream.getTracks().forEach(t=>t.stop()); webcamStream=null;} webcam.srcObject=null; webcamContainer.style.display='none'; webcamStatus.style.display='flex'; btnCapture.disabled=true; btnCamToggle.textContent='📷 Start Camera'; }
+function captureWebcam(){ if(!webcam.srcObject){showError('Camera not ready.');return;} canvas.width=webcam.videoWidth||640; canvas.height=webcam.videoHeight||480; canvas.getContext('2d').drawImage(webcam,0,0); canvas.toBlob(async blob=>{ const fd=new FormData(); fd.append('webcam_image',blob,'webcam.jpg'); fd.append('conf',confValue()); showLoading('Detecting pests from camera...'); try{ const r=await fetch('/predict-webcam',{method:'POST',body:fd}); const d=await r.json(); showResult(d); addToHistory(d,'Webcam capture'); }catch{ hideLoading(); showError('Connection failed.'); }},'image/jpeg',0.92); }
+function showResult(data){ hideLoading(); if(data.error){showError(data.error);return;} lastResultData=data; sessionScans++; bugCount += data.total_detections||0; updateStats(); const found=(data.total_detections||0)>0; resultCard.className='result-card '+(found?'result-found':'result-clear'); lowConfWarn.style.display=(data.confidence && data.confidence < parseInt(thresholdSlider.value))?'flex':'none'; verdictMeta.textContent=cropType.value+' · '+new Date().toLocaleTimeString(); verdictText.textContent=found ? data.prediction : (data.prediction==='Batch Complete'?'BATCH COMPLETE':'NO BUG DETECTED'); confidenceValue.textContent=(data.confidence||data.average_confidence||0)+'%'; verdictIcon.textContent=found?'🐛':'✅'; if(data.annotated_image_url){ annotatedImage.src=data.annotated_image_url+'?t='+Date.now(); annotatedWrap.style.display='block'; } else { annotatedWrap.style.display='none'; } renderDetections(data); if(data.frames_checked||data.batch_summary){ framesText.textContent=data.batch_summary || (data.frames_checked+' frames checked'); framesInfo.style.display='flex'; } else framesInfo.style.display='none'; resultSection.style.display='block'; setTimeout(()=>resultSection.scrollIntoView({behavior:'smooth',block:'nearest'}),100); }
+function renderDetections(data){ if(!data.detections || data.detections.length===0){ detectionList.innerHTML='<p class="clean-note">No pest object detected at current threshold.</p>'; } else { detectionList.innerHTML=data.detections.slice(0,8).map(d=>'<div class="det-row"><span><b>'+d.class+'</b><small>'+d.risk+' risk</small></span><strong>'+d.confidence+'%</strong></div>').join(''); } const counts=data.class_counts||{}; countGrid.innerHTML=['Aphids_Bugs','Fly_Bugs','Mites-Bugs','Thrips-Bugs'].map(c=>'<div class="count-card"><small>'+c+'</small><b>'+(counts[c]||0)+'</b></div>').join(''); }
+function addToHistory(data,source){ if(!data||data.error)return; history.unshift({source,prediction:data.prediction,confidence:data.confidence||data.average_confidence||0,total:data.total_detections||0,time:new Date().toLocaleTimeString()}); renderHistory(); }
+function renderHistory(){ if(!history.length){historyList.innerHTML='<div class="history-empty">🕘<p>No scans yet.</p></div>';return;} historyList.innerHTML=history.map(h=>'<div class="history-item"><div class="hi-indicator '+(h.total?'hi-real':'hi-clear')+'"></div><div class="hi-body"><div class="hi-top"><span class="hi-verdict">'+h.prediction+'</span><span class="hi-meta">'+h.time+'</span></div><div class="hi-source">'+h.source+'</div><div class="hi-conf"><span>'+h.total+' detections</span><span>'+h.confidence+'% confidence</span></div></div></div>').join(''); }
+function clearHistory(){ history=[]; sessionScans=0; bugCount=0; updateStats(); renderHistory(); }
+function exportResult(){ if(!lastResultData)return; const txt='BugGuard AI Report\nDate: '+new Date().toLocaleString()+'\nPrediction: '+lastResultData.prediction+'\nTotal detections: '+(lastResultData.total_detections||0)+'\nConfidence: '+(lastResultData.confidence||0)+'%'; const blob=new Blob([txt],{type:'text/plain'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='BugGuard_Report.txt'; a.click(); }
+function copyResult(event){ if(!lastResultData)return; navigator.clipboard.writeText('BugGuard AI: '+lastResultData.prediction+' | Detections: '+(lastResultData.total_detections||0)+' | Confidence: '+(lastResultData.confidence||0)+'%'); event.currentTarget.textContent='Copied!'; setTimeout(()=>event.currentTarget.textContent='Copy',1200); }
+</script>
+</body>
+</html>
